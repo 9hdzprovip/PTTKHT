@@ -1,0 +1,21 @@
+import { useEffect, useState } from 'react';
+import { Plus, Pencil, Trash2 } from 'lucide-react';
+import { del, get, post, put } from '../api/client';
+import { Badge, Button, Card, Empty, Field, Loading, Modal, MonthYear, PageHeader } from '../components/ui';
+import { currentMonth, errMsg, vnd } from '../utils/format';
+const blank = { employeeId: '', type: 'BONUS', amount: 0, reason: '' };
+export default function BonusPenaltiesPage() { const n = currentMonth(); const [month, setMonth] = useState(n.month); const [year, setYear] = useState(n.year); const [data, setData] = useState([]); const [emps, setEmps] = useState([]); const [loading, setLoading] = useState(true); const [open, setOpen] = useState(false); const [edit, setEdit] = useState(null); const [form, setForm] = useState(blank); const [error, setError] = useState(''); const load = () => { setLoading(true); return Promise.all([get(`/api/bonus-penalties?month=${month}&year=${year}`), get('/api/employees')]).then(([a, b]) => { setData(a); setEmps(b); }).finally(() => setLoading(false)); }; useEffect(() => { load(); }, [month, year]); function show(x) { setEdit(x || null); setForm(x ? { employeeId: String(x.employeeId), type: x.type, amount: x.amount, reason: x.reason } : blank); setError(''); setOpen(true); } async function save(e) { e.preventDefault(); const payload = { ...form, employeeId: +form.employeeId, month, year }; try {
+    edit ? await put(`/api/bonus-penalties/${edit.id}`, payload) : await post('/api/bonus-penalties', payload);
+    setOpen(false);
+    load();
+}
+catch (e) {
+    setError(errMsg(e));
+} } async function remove(x) { if (!confirm('Xóa khoản thưởng/phạt này?'))
+    return; try {
+    await del(`/api/bonus-penalties/${x.id}`);
+    load();
+}
+catch (e) {
+    alert(errMsg(e));
+} } const bonus = data.filter(x => x.type === 'BONUS').reduce((s, x) => s + x.amount, 0), penalty = data.filter(x => x.type === 'PENALTY').reduce((s, x) => s + x.amount, 0); return <><PageHeader title="Quản lý thưởng / phạt" subtitle={`Thưởng ${vnd(bonus)} · Phạt ${vnd(penalty)}`} actions={<><MonthYear month={month} year={year} onMonth={setMonth} onYear={setYear}/><Button onClick={() => show()}><Plus size={16}/>Thêm khoản</Button></>}/><Card>{loading ? <Loading /> : data.length ? <div className="table-wrap"><table className="data-table"><thead><tr><th>Nhân viên</th><th>Loại</th><th>Số tiền</th><th>Lý do</th><th>Ngày tạo</th><th></th></tr></thead><tbody>{data.map(x => <tr key={x.id}><td><strong>{x.employeeCode}</strong><div>{x.employeeName}</div></td><td><Badge tone={x.type === 'BONUS' ? 'green' : 'red'}>{x.type === 'BONUS' ? 'Thưởng' : 'Phạt'}</Badge></td><td className={x.type === 'BONUS' ? 'success-text' : 'danger-text'}><strong>{vnd(x.amount)}</strong></td><td>{x.reason}</td><td>{new Date(x.createdAt).toLocaleDateString('vi-VN')}</td><td><div className="td-actions"><Button variant="ghost" onClick={() => show(x)}><Pencil size={16}/></Button><Button variant="ghost" onClick={() => remove(x)}><Trash2 size={16} className="danger-text"/></Button></div></td></tr>)}</tbody></table></div> : <Empty />}</Card><Modal open={open} title={edit ? 'Sửa thưởng / phạt' : 'Thêm thưởng / phạt'} onClose={() => setOpen(false)}><form onSubmit={save}><div className="modal-body">{error && <div className="alert alert-error">{error}</div>}<div className="form-grid"><Field label="Nhân viên" required><select value={form.employeeId} onChange={e => setForm({ ...form, employeeId: e.target.value })}><option value="">-- Chọn --</option>{emps.map(x => <option key={x.id} value={x.id}>{x.employeeCode} - {x.fullName}</option>)}</select></Field><Field label="Loại"><select value={form.type} onChange={e => setForm({ ...form, type: e.target.value })}><option value="BONUS">Thưởng</option><option value="PENALTY">Phạt</option></select></Field><Field label="Số tiền" required><input type="number" min="1" value={form.amount} onChange={e => setForm({ ...form, amount: +e.target.value })}/></Field><Field label="Lý do" required><textarea value={form.reason} onChange={e => setForm({ ...form, reason: e.target.value })}/></Field></div></div><div className="modal-footer"><Button type="button" variant="secondary" onClick={() => setOpen(false)}>Hủy</Button><Button>Lưu</Button></div></form></Modal></>; }
